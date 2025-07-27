@@ -1,5 +1,3 @@
-# Keyring
-
 This document provides a high-level introduction to a Rust-language application and programming infrastructure known as the `keyring`. All `keyring` users should read this introduction. Although most keyring users are programmers, this introduction is written for programmer and non-programmer alike.
 
 ## Secrets
@@ -49,7 +47,7 @@ Developers who are developing keyring-compatible credential stores should prepar
 
 The `keyring` infrastructure has two parts:
 
-* The keyring-core module, described further [in this document](./Keyring-Core.md), which provides the keyring APIs used to build both applications and credential stores.
+* The keyring-core module, described further [in this document](Keyring-Core.md), which provides the keyring APIs used to build both applications and credential stores.
 * The keyring-compatible credential stores, which provide the secure storage for keyring-based applications. As mentioned above, the latest release of the [keyring program](https://crates.io/crates/keyring) always contains an up-to-date list of the credential stores available for use in keyring-based applications.
 
 The [keyring-core module](https://crates.io/keyring/keyring-core) provides two API layers for developers:

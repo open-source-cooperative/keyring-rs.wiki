@@ -1,5 +1,3 @@
-# Keyring Core
-
 This is a in-depth document about the [keyring-core module](https://crates.io/keyring/keyring-core). It’s meant for programmers who have read the [Keyring introduction document](./Keyring.md), which defines many of the terms used here. It provides a lot of background information about API design and usage beyond that found in [the API docs](https://docs.rs/keyring-core). It should be helpful to read whether you are developing a client application that uses the keyring API or a credential store module for a keyring-based app. 
 
 ## Simplicity vs. Interoperability 
