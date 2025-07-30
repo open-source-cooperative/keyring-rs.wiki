@@ -1,64 +1,121 @@
-This is a in-depth document about the [keyring-core module](https://crates.io/keyring/keyring-core). It’s meant for programmers who have read the [Keyring introduction document](./Keyring.md), which defines many of the terms used here. It provides a lot of background information about API design and usage beyond that found in [the API docs](https://docs.rs/keyring-core). It should be helpful to read whether you are developing a client application that uses the keyring API or a credential store module for a keyring-based app. 
+This is an in-depth document about the [keyring-core crate](https://crates.io/keyring/keyring-core). It’s meant for programmers who have read the [Keyring introduction document](./Keyring), which defines many of the terms used here. This document provides a lot of background information about API design and usage beyond that found in [the API docs](https://docs.rs/keyring-core). It should be helpful to read whether you are developing a client application that uses the keyring API or a credential store module for a keyring-based app.
 
-## Simplicity vs. Interoperability 
+## Keyring-core Structure
 
-The original, very-simple design for the v1 `keyring` API made the following assumptions:
+The [keyring-core module](https://crates.io/keyring/keyring-core) provides two API layers for developers:
 
-1. There was only one credential store available on each platform, and only the `keyring` code directly accessed that store.
-2. No other programs would be accessing (or creating) the credentials that were being used by `keyring`.
+* The _client_ layer, for writing programs that use keyring to store secrets for users.
+* The _credential store_ layer, for writing credential-store modules.
 
-With these assumptions, the `Entry::new` API was all you needed for entry creation, `set_password` never failed, and keyring client programs never needed to know which credential store was in use or how entries were mapped to credentials in that store. It also meant, however, that a keyring client application could never share secrets with a third-party application unless the storage conventions used by that other application exactly matched those used by `keyring`.
+In addition, keyring-core provides two testing-only credential-store modules:
+
+* The _mock_ module, which allows clients to mock errors as well as success on calls.
+* The _sample_ module, which provides a cross-platform, persistent store for client development and a code template for credential-store development.
+
+Neither of the credential stores provided by keyring-core are either secure or robust, and neither should be used in production applications.
+
+## Keyring-core Client Layer
+
+The client layer of the keyring core is organized around the `Entry` object, a concrete object that represents a named secret. Clients create an entry by providing a service and user name to identify the entry, and then operations on the entry are used to store, retrieve, and forget the the entry’s secret. Here is a complete sample program, albeit one that does absolutely nothing useful:
+
+```rust
+use keyring_core::{set_default_store, mock, Entry, Result};
+
+fn main() -> Result<()> {
+    set_default_store(mock::Store::new());
+    let entry = Entry::new("my-service", "my-name")?;
+    entry.set_password("topS3cr3tP4$$w0rd")?;
+    let password = entry.get_password()?;
+    println!("My password is '{password}'");
+    entry.delete_credential()?;
+    Ok(())
+}
+```
+
+Most keyring-compatible applications can do everything they need with the calls demonstrated here, which work consistently across every keyring-compatible credential store. The rest of the client layer is for use by keyring applications that either need detailed control over specific credential stores, or that interoperate with non-keyring applications that use those stores.
+
+### History of the Client API
+
+The original, very-simple design for the v1 keyring client API made the following assumptions:
+
+1. The only kind of secret being stored in the keyring was a human-readable string.
+2. There was only one credential store available on each platform, and only the keyring code directly accessed that store.
+3. No other programs would be accessing (or creating) the credentials that were being used by keyring.
+
+With these assumptions, the `Entry::new` API was all applications needed for entry creation, there was a 1-1 relationship between entries with passwords and credentials in the store, and keyring client programs never needed to know which credential store was in use. It also meant, however, that a keyring client application could never share passwords with a third-party application unless the storage conventions used by that other application exactly matched those used by keyring.
 
 As the number of keyring clients grew, more and more of them started to ask for better interoperability with third-party applications. These requests led to many API extensions in the v2 and v3 keyring APIs:
 
 - `Entry::new_with_target`, which allowed limited configurability of the mapping from entry to credential.
 - The `CredentialApi` and `CredentialStoreApi` traits, and their associated `Credential` and `CredentialStore` types, which allowed the introduction of new credential stores.
-- `Entry::new_with_credential`, which allowed entries to refer directly to an existing credential in the store without knowing its `service` or `user` values (if any).
+- `Entry::new_with_credential`, which allowed entries to manage an existing credential in the store without knowing its corresponding `service` or `user` values (if any).
 - The `Ambiguous` error, which allowed discovery of conflicting credentials written by non-keyring clients.
 
-With the splitting of `keyring` into two crates—the API crate [keyring-core](https://crates.io/crates/keyring-core) and the application crate [keyring](https://crates.io/crates/keyring)—it’s now possible for clients to control exactly which credential store(s) they use, regardless of OS platform, and also for them to fully interoperate with other clients of those stores. Which does not mean that clients today _have_ to be more complicated than the clients of `keyring` v1 were, or that they _have_ to interoperate with other clients. For the vast majority of client applications—those for whom the original assumptions above still hold—the simple code they would have written for `keyring` v1 will still work today.
+With the splitting of keyring into two crates—the API crate [keyring-core](https://crates.io/crates/keyring-core) and the application crate [keyring](https://crates.io/crates/keyring)—it’s now possible for client applications to control exactly which credential store(s) they use, regardless of OS platform, and also for them to fully interoperate with other clients of those stores. Which does not mean that clients today _have_ to be more complicated than the clients of keyring v1 were, or that they _have_ to interoperate with other clients. For the vast majority of client applications—those for whom the original assumptions above still hold—the simple code they would have written for keyring v1 will still work today.
 
-## Naming Secrets
+### Specifiers vs. Wrappers
 
-As explained in the introduction, `keyring` names secrets using a pair of strings: `<service, user>`. These strings are then passed to the `CredentialStoreApi::build` entry of the default store, from which the return value is a `Credential` object that specifies which credential in the store should be used to store that entry’s secret. For example, the `Sample` store included in the keyring-core maintains a “master” hash table whose keys are `<service, user>` pairs and whose values are the credentials that hold the secrets for those pairs. The `Credential` object produced by the `Sample` store `build` function captures the `<service, user>` pair specified for the `Entry` as the key to look up in the master table; that is, its specification of which credential holds the password can be thought of as “the credential which is the value of the master hash table key `<service, user>`”.
+There are two sources of `Entry` objects:
 
-It’s common to assume that a `Credential` object always refers to a specific existing credential, but in most cases they don’t. Whenever a `Credential` object is built for an entry that doesn’t yet have a password, there won’t be a credential in the store that it could refer to. (If there were, that credential’s secret would be considered the entry’s password.) `Credential` objects should be thought of as a “recipe” for how to find a credential in the store, and that recipe can vary greatly in specificity. Yes, a recipe might contain the ID of a specific credential (and we will see an example of this below, when we discuss [Ambiguity](#ambiguity)), but it may also just give a way to search the store for the credential, as we saw above for a `Sample` store `Credential` object.
+* Those created by the client using the `new`, `new_with_target`, and `new_with_options` APIs. These entries are called _specifiers_, because the client specifies a `service` and `user`.
+* Those created by the credential store and returned from `get_credential`, `search_for_credentials`, or an `Ambiguous` error. These entries are called _wrappers_, because each wraps an existing credential in the underlying store.
 
-It is a requirement on credential stores that two entries built with the same `<service, user>` pair produce `Credential` objects with the same specification. In the case of the sample store, this is clearly true: the two `Credential` objects for two entries with the same `<service, user>` pair will have the same hash table key, so they will specify the same credential in the store. No matter which entry is used to set or get a password, the same credential will be used.
+Both specifiers and wrappers represent credentials, but in different ways:
 
-## Ambiguity
+* A specifier is what mathematicians call an _intensional_ representation: it provides a specification that is resolved by the credential store at time of use, so the identity of the credential represented may vary over time.
+* A wrapper is what mathematicians call an _extensional_ representation: it holds a credential identity and always refers to the credential with that identity.
 
-There is no requirement on credential stores that the specification in the `Credential` for a given `<service, user>` pair must only match _one_ credential in the store. In the `Sample` store, for example, the value of an entry in the master hash table is not a single credential, it’s a secondary hash table from UUID to credential. Thus it’s possible for two existing credentials, each identified by a different UUID, to be found in the master hash table against a single `<service, user>` key. In this case, any `Credential` object built for an entry with that `service` and `user` will match more than one credential. We say that the `Entry` (and the built `Credential` object) in such cases is _ambiguous_.
+There is a natural duality between intensional and extensional representations, and there are calls on entries which reflect this:
 
-Pretty much any operation on an ambiguous `Entry` will produce an `Ambiguous` error from the credential store backing the entry, and the value of the error will be a list of `Credential` objects, each of which specifies exactly one of the matching credentials in the store. Clients can work with these `Credential` objects in one of two ways:
+* If a client wants to know which specific credential an entry refers to at a specific time, they can call `get_credential` to obtain a wrapper around that credential. 
+* If a client wants to know the `service` and `user` values that are associated with an entry, they can call `get_specifiers`. Not every wrapper will have specifiers, as not every credential in a store is addressible by keyring.
 
-* They can wrap each credential with an `Entry` using `new_with_credential`, and then use `Entry` calls to get or set secrets, get or update attributes, or even delete the credential from the store. This approach can be used regardless of the underlying store, so clients don’t have to know its details.
-* They can downcast the credential to the appropriate concrete credential type for the underlying store, and then use calls on that type to do credential management. This allows very fine-grained control of the ambiguous credentials, but requires that the client know the store and its API.
+Keyring client applications, by and large, deal exclusively with specifiers. They know their user’s identity, and they know what service their user is accessing, so they construct a specifier entry with that information and set or retrieve the password for that entry, relying on the credential store to create a new credential or find an existing one that matches that specification. It is only keyring clients that have to interoperate with non-keyring clients, or who are doing migration of legacy data left by an earlier version of keyring, that make use of wrappers.
 
-For example, suppose the `Sample` store contained two credentials for the pair `<s1, u1>`, one with UUID `uuid1` and one with UUID `uuid2`. If we create an `Entry` for `<s1, u1>` and try to read its password, we will get an `Ambiguous` error whose value is a list of two `Credential` objects. Both the returned `Credential` objects will contain `<u1, s1>` as their master table hash key, but one will additionally contain `uuid1` and the other will additionally contain `uuid2`. Note that neither of the `Credential` objects returned in the error is ambiguous: they both refine the original specification by adding the UUID field to ensure they can only match one credential. Thus, if we wrap entries around each of the two, we can inspect them (e.g., see what `UUID` value is returned by `get_attributes`), set one of their passwords successfully (with `set password`), and resolve the ambiguity in future by deleting the other one (with `delete_credential`).
+### Attributes
 
-### Sources of Ambiguity
+Many credential stores, in addition to storing secrets in credentials, allow them to be decorated with additional information, called _attributes_. The keyring client API exposes this capability in a cross-platform way by providing two calls:
 
-The only way an `Entry` can be ambiguous is that a credential-store-specific client used credential-store-specific calls to create ambiguous credentials in the store. If a `keyring` client application sticks to the generic calls that work on every credential store, and no third-party application has written conflicting credentials into the store, there is no possibility of ambiguity.
-
-In the `Sample` store example of ambiguity above, for instance, no matter how many times a client did `Entry::new(s1, u1)` and then `set_password` on the new entry, there would never be more than one credential for that pair of service and user.  In order to get the second credential created, a client would have to issue a call that uses the `Sample`-store-specific `target` modifier, such as this call: 
-
-```rust
-Entry::new_with_target("new, ambiguous entry", s1, u1)
-```
-
-In the `Sample` store, the `target` modifier means to always create a new credential with an empty password for the service and user, and assign the value of `target` as a comment attribute on the created entry. So issuing this call after already having set the password on the  `<s1, u1>` `Entry` would produce the second, ambiguous credential.
-
-Most credential stores don’t offer modifiers that force the creation of (possibly ambiguous) credentials; the `Sample` store offers this so clients can easily set up ambiguous situations to test their code. With most credential stores, ambiguity arises from third-party clients whose conventions for creating credentials overlap partially but not completely with those used by a credential store module. For example, the [sync-secret-service-keyring](https://crates.io/crates/sync-secret-service-keyring) credential store module specifies that the credential holding the password for `Entry::new(s1, u1)` should have a `service` attribute of `s1` and a `username` attribute of `u1`, but it doesn’t require or forbid any other attributes on such a credential. If such a credential existed, and a third-party client for the Secret Service (such as the Gnome `secret-tool`) were to create an additional credential with those attributes plus a third, that credential would be seen as ambiguous with the existing one.
-
-Not all credential store modules allow ambiguity. They prevent ambiguity by constructing each `Credential` object with a specification that can match at most one credential. For example, the WIndows Credential Manager allows its clients to assign a unique ID string to each credential they create, and then to retrieve credentials by that unique ID. The credential store module that uses the Windows Credential Manager for its storage maps the entry for pair `<s1, u1>` to the string `n.s1.u1`, where `n` is the length of `s1`, which ensures a 1-1 mapping between pairs and unique IDs. Thus, when this module goes to look up or set a password for an entry, there is only one possible credential it can find. There is no possibility of ambiguity.
-
-## Attributes
-
-Most credential stores, in addition to storing secrets in credentials, allow them to be decorated with additional information. The keyring API exposes this capability in a cross-platform way by providing two calls:
-
-* `Entry::get_attributes` returns key-value string pairs that the store can use to expose  decorations on the underlying credential. Like [get_password](Entry::get_password), this call will fail unless there is an existing credential underlying this entry.
+* `get_attributes` returns key-value string pairs that the store can use to expose decorations on the underlying credential.
   
-* `Entry::update_attributes` asks the store to update any existing decorations with those provided by the client. Unlike [set_password](Entry::set_password), this call will never cause the creation of a credential. You cannot force a credential to be decorated at creation time unless the store provides an entry modifier that can be used to request this.
+* `update_attributes` asks the store to update any existing decorations with those provided by the client.
+  
 
-Consult the docs of each credential store module to find out which attributes it exposes and which ones can be updated.
+Stores often use the `get_attributes` call to expose attributes that cannot be updated, such as the store-specific identity of a credential. Consult the documentation of each credential store provider to understand what attributes are exposed and which can be updated by clients.
+
+### Ambiguity
+
+Although the keyring API names credentials using just `service` and `user` strings, most credential stores don’t. Thus, each credential store provider must map the `service` and `user` strings onto the native credential store’s identification strings and/or credential attributes when looking for existing credentials or creating new ones.
+
+As long the only entity writing credentials into the store is the keyring client, it doesn’t much matter what conventions the credential store provider uses for identifying credentials, because there’s no chance of confusion with those created by another client. But the minute you have other clients writing into the credential store, the potential for ambiguity arises, especially if those other clients are *trying* to interoperate with the keyring provider.
+
+For example, let’s look at the Secret Service, a popular credential store on Linux, whose entries we will refer to as _items_. The Secret Service has a unique identifier for each item, but that identifier is generated by the Secret Service and cannot be altered by clients such as the keyring credential store provider, so it can’t be used to encode service and user values. Instead, the Secret Service offers the ability to annotate items with arbitrary key/value attributes, and to search for items by those attributes. So let’s suppose our credential store provider puts the user and service values on its items as attributes. Next, let’s suppose that there’s a Python client that does the same thing (in fact there is, and it’s also called `keyring` 😜 - it was the module that inspired the creation of Rust’s `keyring`). So far, there’s no problem: the two providers (one Rust, one Python) are working exactly the same way, and each will recognize items created by the other properly.
+
+But now let’s suppose that the two providers, although they agree that user and service names are case-insensitive, implement that requirement in different ways: the Python provider lowercases each entry before storing it and does a case-sensitive search for the store attributes, while the Rust provider leaves the case of entries alone and does a case-insensitive search for the store attributes. Then consider this scenario:
+
+* A user on the Rust side sets the password for an entry for service `Foo` and user `Bar`. This writes an item with attributes `Foo` and `Bar` into the store.
+* A user on the Python side tries to read the password for service `Foo`, user `Bar`. The provider looks for an item with attributes `foo` and `bar` into the store but doesn’t find one. So the user sets the password again, creating a new item with attributes `foo` and `bar`.
+* Back on the Rust side, the original user goes to get the password for service `Foo` and user `Bar`. The provider does its case-insensitive search, and discovers *two* matching entries.
+
+Holy Hubbel Telescope, Batman! This scenario has actually occured in the field, although it was due to client disagreement about conventions, rather than credential store provider disagreement.
+
+While there is a requirement that all the entries for a given `<service, user>` pair match the *same* credential, there is no requirement that an entry for a given `<service, user>` pair can only match _one_ credential. When a credential store provider finds two or more credentials in a store that match a given `Entry`, we say that the `Entry`  in such cases is _ambiguous_, and any operation on such an entry will produce an `Ambiguous` error whose value is a list of wrapper entries, one for each matching credential. Clients can work with these entries in one of two ways:
+
+* They can use `Entry` calls to get or set secrets, get or update attributes, or delete an ambiguous credential from the store. This approach can be used regardless of the underlying store.
+* They can downcast the `Entry` to the appropriate concrete credential type for the underlying store, and then use calls on that type to do credential management. This allows very fine-grained control of the ambiguous credentials, but requires that the client know the store and its API.
+
+There is an example program in the [keyring-core crate](https://crates.io/crates/keyring-core) that demonstrates these two approaches.
+
+## Keyring-core Credential Store Layer
+
+The credential store layer of the keyring core is a _service provider_ interface: it defines two traits that are implemented by credential store module providers. Every credential store provider is structured as follows:
+
+* It implements the two traits—`Credential` and `CredentialStore`— examined in detail below.
+* It provides a factory that can be called by client code to get a concrete instance of the `CredentialStore` type.
+
+A keyring client application always starts up by invoking the factory of its chosen credential store
+
+Each concrete `Entry` object created by the client layer contains a concrete object created by the credential store provider that implements the `Credential` trait. This trait has all the same calls that are made available to clients on the `Entry`, and the `Entry` implementation indirects all these calls to the `Credential` object. Thus, the `Credential` object for an entry is what determines which native store credential that `Entry` object represents.
+
+Each credential store provider module also provides a factory for one or more credential stores it makes available to clients. These credential stores are concrete objects that implement the `CredentialStore` trait. One call in this trait constructs the `Credential` object for a given service and user. Another allows clients to search the store for existing credentials.
+
