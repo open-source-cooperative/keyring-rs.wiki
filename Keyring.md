@@ -1,4 +1,4 @@
-This document provides a high-level introduction to a Rust-language application and programming infrastructure known as the _keyring_. All keyring users should read this introduction. Although most keyring users are programmers, this introduction is written for programmer and non-programmer alike.
+This document provides a high-level introduction to a Rust-language application and programming infrastructure known as the _keyring_. All keyring users should read this introduction, which is written for programmer and non-programmer alike.
 
 ## Secrets
 
@@ -41,51 +41,3 @@ Developers of client applications that use the keyring will be most interested i
 
 Developers of credential store modules for the keyring will be most interested in the keyring application (for testing purposes) and the credential storage APIs in the keyring-core. Once their credential stores are ready for use, they should submit a PR to the [keyring application repo](https://github.com/open-source-cooperative/keyring) that makes their store available in the application.
 
-## The Keyring Application
-
-## The Keyring Infrastructure
-
-The keyring infrastructure has two parts:
-
-* The keyring-core module, described further [in this document](Keyring-Core), which provides the keyring APIs used to build both applications and credential stores.
-* The keyring-compatible credential stores, which provide the secure storage for keyring-based applications. As mentioned above, the latest release of the [keyring application](https://crates.io/crates/keyring) always contains an up-to-date list of the credential stores available for use in keyring-based applications.
-
-The [keyring-core module](https://crates.io/keyring/keyring-core) provides two API layers for developers:
-
-* The _client_ layer, for writing programs that use keyring to store secrets for users.
-* The _credential store_ layer, for writing credential-store modules.
-
-In addition, keyring-core provides two testing-only credential-store modules:
-
-* The _mock_ module, which allows clients to mock errors as well as success on calls.
-* The _sample_ module, which provides a cross-platform, persistent store for client development and a code template for credential-store development.
-
-Neither of the credential stores provided by keyring-core are either secure or robust, and neither should be used in production applications.
-
-### Keyring Client Layer
-
-The client layer of the keyring core is organized around the `Entry` object. An `Entry` represents a credential in a credential store. Clients create an entry by providing a service and user name to identify the desired credential, and then operations on the entry are used to store, retrieve, and forget secrets. Here is a complete sample program, albeit one that does absolutely nothing useful:
-
-```rust
-use keyring_core::{set_default_store, mock, Entry, Result};
-
-fn main() -> Result<()> {
-    set_default_store(mock::Store::new());
-    let entry = Entry::new("my-service", "my-name")?;
-    entry.set_password("topS3cr3tP4$$w0rd")?;
-    let password = entry.get_password()?;
-    println!("My password is '{password}'");
-    entry.delete_credential()?;
-    Ok(())
-}
-```
-
-Most keyring-compatible applications can do everything they need with the calls demonstrated here, which work consistently across every keyring-compatible credential store. The rest of the client layer is for use by keyring applications that either need detailed control over specific credential stores, or that interoperate with non-keyring applications that use those stores. 
-
-### Keyring Credential Store Layer
-
-The credential store layer of the keyring core is a _service provider_ interface: it defines two traits that are implemented on native credential store objects by credential store module providers. 
-
-The first of these traits—the _CredentialApi_—has entries that directly mirror those on an `Entry`. Each entry created by the client layer wraps a _Credential_ object that implements this trait, and methods on the entry are implemented by the methods on the credential.
-
-The second trait—the _CredentialStoreApi_—defines the two behaviors required of credential stores. One of these is to construct the Credential object to go into an entry for a given service and user. The other is to search the store for existing credentials that have a given service and user.

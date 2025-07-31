@@ -106,14 +106,19 @@ While there is a requirement that all the entries for a given `<service, user>` 
 
 There is an example program in the [keyring-core crate](https://crates.io/crates/keyring-core) that demonstrates these two approaches.
 
+### Startup
+
+Before a keyring client can start using entries, it must instantiate a credential-store provider.
+
 ## Keyring-core Credential Store Layer
 
 The credential store layer of the keyring core is a _service provider_ interface: it defines two traits that are implemented by credential store module providers. Every credential store provider is structured as follows:
 
 * It implements the two traits—`Credential` and `CredentialStore`— examined in detail below.
 * It provides a factory that can be called by client code to get a concrete instance of the `CredentialStore` type.
+* It defines a public function `register-store` that can be called by clients to get information about the availability of the store. This function must be available on all platforms even if the credential-store module’s availability is platform-specific.
 
-A keyring client application always starts up by invoking the factory of its chosen credential store
+A keyring client application always starts up by creating an instance of its chosen credential store.
 
 Each concrete `Entry` object created by the client layer contains a concrete object created by the credential store provider that implements the `Credential` trait. This trait has all the same calls that are made available to clients on the `Entry`, and the `Entry` implementation indirects all these calls to the `Credential` object. Thus, the `Credential` object for an entry is what determines which native store credential that `Entry` object represents.
 
