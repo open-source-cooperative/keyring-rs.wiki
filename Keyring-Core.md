@@ -28,6 +28,7 @@ fn main() -> Result<()> {
     let password = entry.get_password()?;
     println!("My password is '{password}'");
     entry.delete_credential()?;
+    unset_default_store();
     Ok(())
 }
 ```
@@ -108,19 +109,20 @@ There is an example program in the [keyring-core crate](https://crates.io/crates
 
 ### Startup
 
-Before a keyring client can start using entries, it must instantiate a credential-store provider.
+Before a keyring client can start using entries, it must instantiate a credential-store provider. As demonstrated in the example program above, this is typically done at application startup, as part of setting the default credential store to the instantiated provider. If an application does set the default credential store, it should be sure to “unset” that store when shutting down, so that its resources can be properly released (allowing the store to properly clean up any persistent connections).
 
 ## Keyring-core Credential Store Layer
 
-The credential store layer of the keyring core is a _service provider_ interface: it defines two traits that are implemented by credential store module providers. Every credential store provider is structured as follows:
+The credential store layer of the keyring core is a _service provider_ interface: it defines two traits that are implemented by credential store module providers. Those traits are:
 
-* It implements the two traits—`Credential` and `CredentialStore`— examined in detail below.
-* It provides a factory that can be called by client code to get a concrete instance of the `CredentialStore` type.
-* It defines a public function `register-store` that can be called by clients to get information about the availability of the store. This function must be available on all platforms even if the credential-store module’s availability is platform-specific.
+* `Credential`. Each concrete `Entry` object in the client layer contains a concrete object created by the credential store provider that implements the `Credential` trait. This trait has all the same calls that are made available to clients on an `Entry`, and an `Entry` indirects all these calls to its contained `Credential`. Thus, everything that was said above about specifiers vs. wrappers applies to the concrete objects that implement `Credential`; it is the concrete objects that implement the `Credential` trait that know how to resolve specifiers to existing credentials, or can hold the ID of an existing credential in a wrapper.
+* `CredentialStore`. Each credential store provider module provides a factory for one or more credential stores it makes available to clients. These credential stores are concrete objects that implement the `CredentialStore` trait. One call in this trait constructs the `Entry` object for a given service and user. Another allows clients to search the store for existing credentials.
 
-A keyring client application always starts up by creating an instance of its chosen credential store.
+It defines a public function `register-store` that can be called by clients to get information about the availability of the store. This function must be available on all platforms even if the credential-store module’s availability is platform-specific.
 
-Each concrete `Entry` object created by the client layer contains a concrete object created by the credential store provider that implements the `Credential` trait. This trait has all the same calls that are made available to clients on the `Entry`, and the `Entry` implementation indirects all these calls to the `Credential` object. Thus, the `Credential` object for an entry is what determines which native store credential that `Entry` object represents.
 
-Each credential store provider module also provides a factory for one or more credential stores it makes available to clients. These credential stores are concrete objects that implement the `CredentialStore` trait. One call in this trait constructs the `Credential` object for a given service and user. Another allows clients to search the store for existing credentials.
+
+
+
+
 
