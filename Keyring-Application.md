@@ -1,4 +1,4 @@
-This is an in-depth document about the [keyring-application](https://github.com/open-source-cooperative/keyring-rs/releases/latest). It’s meant to be read after the [keyring introduction document]. Although primarily intended for programmers, its content should be accessible to non-programmers who may want to experiment using the application.
+This is an in-depth document about the [keyring-application](https://github.com/open-source-cooperative/keyring-rs/releases/latest), version 4 and above. It’s meant to be read after the [keyring introduction document](Keyring). Although primarily intended for programmers, its content should be accessible to non-programmers who may want to experiment using the application.
 
 The [keyring application](https://crates.io/crates/keyring) serves several purposes:
 
@@ -6,7 +6,7 @@ The [keyring application](https://crates.io/crates/keyring) serves several purpo
 * It provides a code template for developers wishing to build applications that use the keyring facilities for managing secrets.
 * It provides an inventory of keyring-compatible credential stores with examples of how to use each of them in a working application.
 
-The keyring application is a command-line interface modeled on the [redis-cli](https://github.com/redis/redis#using-redis-with-redis-cli). It is invoked with arguments that specify which credential store should be used. It then connects to that credential store and reads lines from the standard input, parsing and executing each line as a keyring command.
+The keyring application is a command-line interface. It is typically invoked with arguments that specify which credential store should be used. It then connects to that credential store and reads lines from the standard input, parsing and executing each line as a keyring command.
 
 Users of keyring-based client applications may want to use the keyring application to understand what data is being stored securely by their client application, or to remove that data completely once the client application is no longer available.
 
