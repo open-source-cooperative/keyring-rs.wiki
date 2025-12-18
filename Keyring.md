@@ -17,7 +17,7 @@ The goal of the keyring infrastructure is to provide a plug-and-play system of c
 A common approach to naming secrets is to use the answers to two questions: who wants the secret, and who owns the secret?
 
 * The entity _wanting_ the secret is typically an application of some kind. For example, this might be an interactive website or an app that descrypts and displays an encrypted document.
-* The entity *owning* the secret is typically an account beloging to the person who made up the secret? For example, this might be the login name for a website or a person’s email address.
+* The entity *owning* the secret is typically an account beloging to the person who made up the secret. For example, this might be the login name for a website or a person’s email address.
 
 Keyring uses this approach to naming secrets, calling the answer to the “who wants it” question the _service_ and the answer to the “who owns it” question the _user_. The standard term used by all keyring software for a “named secret” is an _entry_, so each entry is identified by its service and its user, both of which are strings.
 
@@ -27,17 +27,16 @@ In computer jargon, labeled secrets are often called _credentials_, so the syste
 
 The keyring infrastructure works by standardizing an API for talking to credential stores. First, a developer builds a _credential-store module_ for keyring which bridges the gap between the keyring-standard API and a specific credential store’s API. Once that’s done, all keyring client programs can use that module to store their entries in that credential store.
 
-Keyring credential-store modules exist for the built-in OS credential managers on Mac, Win, Linux, and Android, and also for the Secret Service which runs many OSes. The latest release of the [keyring application](https://crates.io/crates/keyring) should always contain an up-to-date list of available stores.
+Keyring credential-store modules exist for the built-in OS credential managers on Mac, Win, Linux, and Android, and also for the Secret Service API which is implemented by many password keepers on many OSes. The latest release of the [keyring CLI](https://crates.io/crates/keyring) should always contain an up-to-date list of available stores.
 
 ## The Keyring Ecosystem
 
 The keyring ecosystem has three parts:
 
-* The keyring application, described further [in this document](Keyring-Application), which provides a command-line interface (CLI) for creating entries and storing them in or retrieving them from a keyring-compatible credential store.
+* The keyring sample applications, described further [in this document](Keyring-Applications), which provide the ability to store and retrieve secrets from any keyring-compatible credential store. These applications include a [Rust-based CLI](https://crates.io/crates/keyring) (command-line interface), a [Python module](https://pypi.org/project/rust-native-keyring/), and (soon) a Tauri-based GUI (graphical user interface).
 * The [keyring-core module](https://crates.io/keyring-core), described further [in this document](Keyring-Core), which provides the keyring APIs used to build both client applications which create and use entries and the credential stores which keep them safe.
-* The keyring-compatible credential stores, which provide the secure storage for keyring-based applications. As mentioned above, the latest release of the [keyring application](https://crates.io/crates/keyring) should contain an up-to-date list of the credential stores available for use in keyring-based applications.
+* The keyring-compatible credential stores, which provide the secure storage for keyring-based applications. As mentioned above, the latest release of the [Rust-based CLI](https://crates.io/crates/keyring) should contain an up-to-date list of the credential stores available for use in keyring-based applications.
 
-Developers of client applications that use the keyring will be most interested in the keyring application (for testing purposes) and the client API in the keyring-core. They may also want to provide a customized version of the keyring application to their users for help in diagnosing credential problems encountered in the field.
+Developers of client applications that use the keyring will be most interested in the keyring applications (for testing purposes) and the client API in the keyring-core. They may also use one of the keyring applications to diagnose credential problems encountered in the field.
 
-Developers of credential store modules for the keyring will be most interested in the keyring application (for testing purposes) and the credential storage APIs in the keyring-core. Once their credential stores are ready for use, they should submit a PR to the [keyring application repo](https://github.com/open-source-cooperative/keyring) that makes their store available in the application.
-
+Developers of credential store modules for the keyring will be most interested in the keyring applications (for testing purposes) and the credential storage APIs in the keyring-core. Once their credential stores are ready for use, they should submit a PR to the [keyring CLI repo](https://github.com/open-source-cooperative/keyring-rs) that makes their store available in the application.

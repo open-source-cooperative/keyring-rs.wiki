@@ -1,4 +1,4 @@
-This is an in-depth document about the [keyring-core crate](https://crates.io/keyring/keyring-core), version 0.4 and above. It’s meant for programmers who have read the [Keyring introduction document](./Keyring), which defines many of the terms used here. This document provides a lot of background information about API design and usage beyond that found in [the API docs](https://docs.rs/keyring-core). It should be helpful to read whether you are developing a client application that uses the keyring API or a credential store module for a keyring-based app.
+This is an in-depth document about the [keyring-core crate](https://crates.io/keyring/keyring-core), version 0.7 and above. It’s meant for programmers who have read the [Keyring introduction document](./Keyring), which defines many of the terms used here. This document provides a lot of background information about API design and usage beyond that found in [the API docs](https://docs.rs/keyring-core). It should be helpful to read whether you are developing a client application that uses the keyring API or a credential store module for a keyring-based app.
 
 ## Keyring-core Structure
 
@@ -10,7 +10,7 @@ The [keyring-core module](https://crates.io/keyring/keyring-core) provides two A
 In addition, keyring-core provides two testing-only credential-store modules:
 
 * The _mock_ module, which allows clients to mock errors as well as success on calls.
-* The _sample_ module, which provides a cross-platform, persistent store for client development and a code template for credential-store development.
+* The _sample_ module, which provides a cross-platform, (optionally) persistent store for client development and a code template for credential-store development.
 
 Neither of the credential stores provided by keyring-core are either secure or robust, and neither should be used in production applications.
 
@@ -58,7 +58,7 @@ With the splitting of keyring into two crates—the API crate [keyring-core](htt
 
 There are two sources of `Entry` objects:
 
-* Those created by the client using the `new`, `new_with_target`, and `new_with_options` APIs. These entries are called _specifiers_, because the client specifies a `service` and `user`.
+* Those created by the client using the `new` and `new_with_options` APIs. These entries are called _specifiers_, because the client specifies a `service` and `user`.
 * Those created by the credential store and returned from `get_credential`, `search_for_credentials`, or an `Ambiguous` error. These entries are called _wrappers_, because each wraps an existing credential in the underlying store.
 
 Both specifiers and wrappers represent credentials, but in different ways:
@@ -69,13 +69,13 @@ Both specifiers and wrappers represent credentials, but in different ways:
 There is a natural duality between intensional and extensional representations, and there are calls on entries which reflect this:
 
 * If a client wants to know which specific credential an entry refers to at a specific time, they can call `get_credential` to obtain a wrapper around that credential. 
-* If a client wants to know the `service` and `user` values that are associated with an entry, they can call `get_specifiers`. Not every wrapper will have specifiers, as not every credential in a store is addressible by keyring.
+* If a client wants to know the `service` and `user` values that are associated with an entry, they can call `get_specifiers`. Not every wrapper will have specifiers, as not every credential in a store (e.g., those created by third parties) can be specified by keyring.
 
 Keyring client applications, by and large, deal exclusively with specifiers. They know their user’s identity, and they know what service their user is accessing, so they construct a specifier entry with that information and set or retrieve the password for that entry, relying on the credential store to create a new credential or find an existing one that matches that specification. It is only keyring clients that have to interoperate with non-keyring clients, or who are doing migration of legacy data left by an earlier version of keyring, that make use of wrappers.
 
 ### Attributes
 
-Many credential stores, in addition to storing secrets in credentials, allow them to be decorated with additional information, called _attributes_. The keyring client API exposes this capability in a cross-platform way by providing two calls:
+Many credential stores, in addition to storing secrets in credentials, allow them to be decorated with additional information called _attributes_. The keyring client API exposes this capability in a cross-platform way by providing two calls:
 
 * `get_attributes` returns key-value string pairs that the store can use to expose decorations on the underlying credential.
   
@@ -90,7 +90,7 @@ Although the keyring API names credentials using just `service` and `user` strin
 
 As long the only entity writing credentials into the store is the keyring client, it doesn’t much matter what conventions the credential store provider uses for identifying credentials, because there’s no chance of confusion with those created by another client. But the minute you have other clients writing into the credential store, the potential for ambiguity arises, especially if those other clients are *trying* to interoperate with the keyring provider.
 
-For example, let’s look at the Secret Service, a popular credential store on Linux, whose entries we will refer to as _items_. The Secret Service has a unique identifier for each item, but that identifier is generated by the Secret Service and cannot be altered by clients such as the keyring credential store provider, so it can’t be used to encode service and user values. Instead, the Secret Service offers the ability to annotate items with arbitrary key/value attributes, and to search for items by those attributes. So let’s suppose our credential store provider puts the user and service values on its items as attributes. Next, let’s suppose that there’s a Python client that does the same thing (in fact there is, and it’s also called `keyring` 😜 - it was the module that inspired the creation of Rust’s `keyring`). So far, there’s no problem: the two providers (one Rust, one Python) are working exactly the same way, and each will recognize items created by the other properly.
+For example, let’s look at the Secret Service, a popular credential store on Linux, whose credentials are called _items_. The Secret Service has a unique identifier for each item, but that identifier is generated by the Secret Service and cannot be altered by clients such as the keyring credential store provider, so it can’t be used to encode service and user values. Instead, the Secret Service offers the ability to annotate items with arbitrary key/value attributes, and to search for items by those attributes. So let’s suppose our credential store provider puts the user and service values on its items as attributes. Next, let’s suppose that there’s a Python client that does the same thing (in fact there is, and it’s also called `keyring` 😜—it was the module that inspired the creation of Rust’s `keyring`). So far, there’s no problem: the two providers (one Rust, one Python) are working exactly the same way, and each will recognize items created by the other properly.
 
 But now let’s suppose that the two providers, although they agree that user and service names are case-insensitive, implement that requirement in different ways: the Python provider lowercases each entry before storing it and does a case-sensitive search for the store attributes, while the Rust provider leaves the case of entries alone and does a case-insensitive search for the store attributes. Then consider this scenario:
 
@@ -113,7 +113,7 @@ Not all credential stores allow ambiguity. But even if a store does allow ambigu
 
 Many stores, especially those that allow ambiguity, support searching for existing credentials. These searches, made using the `Entry::search` function, return a separate entry for each of the credentials in the store that match the search spec. Since the returned entries are wrappers, they each denote a specific credential, and operations on them will never return an `Ambiguous` error.
 
-The `Entry::search` function takes a search spec consisting of key-value string pairs. The interpretation of the spec, as well as the allowed keys are store-specific, so consult the documentation for your credential store(s) to determine whether they support search and, if so, what their search specs allow. 
+The `Entry::search` function takes a search spec consisting of key-value string pairs. The interpretation of the spec, as well as the allowed keys, are store-specific, so consult the documentation for your credential store(s) to determine whether they support search and, if so, what their search specs allow. 
 
 ### Client Lifecycle
 
@@ -126,14 +126,14 @@ So how do you instantiate and use a credential store? As follows:
 - If you are only using one store (per platform), which is typical, hand the store to `set_default_store` as soon as you instantiate it. This will allow you to use `Entry` calls directly to create entries.
 - If you are using multiple stores (per platform), which is rare but useful for migrations, you can ignore `set_default_store` and build your entries in the store directly using its entry builder (`CredentialStore::build`) directly.
 
-The [keyring application](https://crates.io/crates/keyring) provides a lot of sample code for instantiating credential stores and releasing them when done. Credential store providers are encouraged to update the application to use their store so that prospective clients can discover their store and see how to instantiate it.
+The [keyring application](https://crates.io/crates/keyring) provides a lot of sample code for instantiating credential stores and releasing them when done. Credential store providers are encouraged to update the keyring application to use their store so that prospective clients can discover their store and see how to instantiate it.
 
 ## Keyring-core Credential Store Layer
 
 The credential store layer of the keyring core is a _service provider_ interface: it defines two types—[Credential](#credentials), and [CredentialStore](#credential-stores)—that are implemented by concrete objects provided by a credential store module.
 
 * `Credential`. Each `Entry` object in the client layer contains a concrete object that implements the `Credential` type. This trait has all the same calls that are made available to clients on an `Entry`, and an `Entry` indirects all these calls to its contained `Credential`. 
-* `CredentialStore`. Credential stores are the factories that produce entries at the request of a client, either for a specific service and user or by searching the credential store.
+* `CredentialStore`. Credential stores are the factories that produce entries at the request of a client, either for a specified service and user or by wrapping an existing credential found in the store.
 
 In addition to providing objects that implement these two traits, credential store modules must provide a way for clients to obtain a `CredentialStore` object. It is recommended that credential store modules use the following convention:
 
@@ -159,7 +159,7 @@ In the description of the client API, there is a section distinguishing [specifi
 * Specifier `Credential` objects know how to resolve specifiers to existing credentials. In addition, they are the objects that implement the modifiers used on the specification when the entry was created.
 * Wrapper `Credential` objects can hold the identification information for any existing credential, and are able to figure out whether there are specifiers that refer to it.
 
-Most credential store providers use a single concrete type to implement both specifiers and wrappers, but this is not a requirement. Because the context in which credential stores produce an entry determines whether it’s a specifier or wrapper, the store can use different concerete types for the two different kinds of credential.
+Most credential store providers use a single concrete type to implement both specifiers and wrappers, but this is not a requirement. Because the context in which credential stores produce an entry determines whether it’s a specifier or wrapper, the store can use different concrete types for the two different kinds of credential.
 
 There is one subtle difference between the API on entries and that on credentials, and it’s related to the specifier vs. wrapper distinction: the `get_credential` call. The `Entry` version of this call returns an Entry, but the `Credential`  version returns an _optional_ entry. That’s because the implementation of a wrapper may be a singleton, so that the entry returned from a `get_credential` call on that instance must be an entry that wraps the exact same instance. In such a case, the wrapper can return `None` and the implementation on `Entry` will clone the `Arc` holding the existing wrapper and put that clone in the new entry.
 
@@ -185,7 +185,7 @@ Not all credential stores support searching for entries; those that do define th
 
 #### Credential store configuration
 
-By convention, the concrete object type that is used to implement a credential store is called `Store`, and supports at least the `Store::new()` call to produce a credential store that clients can use. If the credential store provider allows configuration of the store, they are free to offer more calls on the `Store` objects to produce them, and by convention they should offer a `Store::new_with_configuration` call that offers full configurability.
+By convention, the concrete object type that is used to implement a credential store is called `Store`, and supports at least the `Store::new()` call to produce a credential store that clients can use. If the credential store provider allows configuration of the store, they are free to offer more calls on the `Store` type to produce them, and by convention they should offer a `Store::new_with_configuration` call that offers full configurability.
 
 If a credential store supports store-specific modification of target entries, especially if the modification is useful for multiple entries, the store provider is strongly encouraged to provide a store configuration that builds that modification in to all entries. For example, on macOS/iOS, the native credential store supports a modification that requires biometric authentication whenever a credential is accessed. If a client is going to want that modification on one credential, they may well use it on many. If the store provider allows configuring the store so that all entries have that modification by default, then the client application can simply configure the store once at startup rather than modifying each entry as it’s created. Since store-creation code is always store-specific, but entry creation code need not be, this allows the client app to configure all their store-specific code in one place rather than sprinkling it throughout their application.
 
