@@ -17,7 +17,7 @@ The goal of the keyring infrastructure is to provide a plug-and-play system of c
 A common approach to naming secrets is to use the answers to two questions: who wants the secret, and who owns the secret?
 
 * The entity _wanting_ the secret is typically an application of some kind. For example, this might be an interactive website or an app that descrypts and displays an encrypted document.
-* The entity *owning* the secret is typically an account beloging to the person who made up the secret. For example, this might be the login name for a website or a person’s email address.
+* The entity *owning* the secret is typically an account belonging to the person who made up the secret. For example, this might be the login name for a website or a person’s email address.
 
 Keyring uses this approach to naming secrets, calling the answer to the “who wants it” question the _service_ and the answer to the “who owns it” question the _user_. The standard term used by all keyring software for a “named secret” is an _entry_, so each entry is identified by its service and its user, both of which are strings.
 
