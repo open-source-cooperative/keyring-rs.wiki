@@ -1,3 +1,1 @@
-# The Keyring Ecosystem
-
 This wiki documents a Rust-language application and programming infrastructure known as the _keyring_. Users of all kinds (developers and non-developers) should start by reading this [introductory document](Keyring) and this description of the [demonstration applications](Keyring-Applications). Developers (both application developers and secure store providers) should then read about the [Keyring](Keyring) and [Keyring-Core](Keyring-Core) crates.
