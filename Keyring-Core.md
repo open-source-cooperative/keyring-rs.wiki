@@ -1,4 +1,4 @@
-This is an in-depth document about the [keyring-core crate](https://crates.io/keyring/keyring-core), version 0.7 and above. It’s meant for programmers who have read the [Keyring introduction document](./Keyring), which defines many of the terms used here. This document provides a lot of background information about API design and usage beyond that found in [the API docs](https://docs.rs/keyring-core). It should be helpful to read whether you are developing a client application that uses the keyring API or a credential store module for a keyring-based app.
+This is an in-depth document about the [keyring-core crate](https://crates.io/keyring/keyring-core), version 1.1 and above. It’s meant for programmers who have read the [Keyring introduction document](./Keyring), which defines many of the terms used here. This document provides a lot of background information about API design and usage beyond that found in [the API docs](https://docs.rs/keyring-core). It should be helpful to read whether you are developing a client application that uses the keyring API or a credential store module for a keyring-based app.
 
 ## Keyring-core Structure
 
@@ -124,7 +124,11 @@ So how do you instantiate and use a credential store? As follows:
 - Find a credential store provider for each platform your client supports. Most credential store providers are platform-specific, so this may require finding more than one store.
 - Read the documentation for each store to find out how to instantiate it. (By convention, this is to call `Store::new` or `Store::new_with_configuration` in the module containing the store.)
 - If you are only using one store (per platform), which is typical, hand the store to `set_default_store` as soon as you instantiate it. This will allow you to use `Entry` calls directly to create entries.
-- If you are using multiple stores (per platform), which is rare but useful for migrations, you can ignore `set_default_store` and build your entries in the store directly using its entry builder (`CredentialStore::build`) directly.
+- If you are using multiple stores (per platform), or multiple instances of the same store, both of which are rare but can be useful for migrations, you can ignore `set_default_store` and instead use _named stores_ via the following `Entry` methods:
+  - `add_named_store` takes a name and a store and remembers that association. (`drop_named_store` removes the association and releases the store.)
+  - `new_in_store` takes a store name as well as service and user names and creates an entry for the service and user in the named store. (`new_in_store_with_modifiers` does the same but allows modifiers to be specified.)
+
+​	See the `usage` example in the [keyring-core crate](https://crates.io/crates/keyring-core) for an example of using named stores.
 
 The [keyring application](https://crates.io/crates/keyring) provides a lot of sample code for instantiating credential stores and releasing them when done. Credential store providers are encouraged to update the keyring application to use their store so that prospective clients can discover their store and see how to instantiate it.
 
@@ -141,7 +145,7 @@ In addition to providing objects that implement these two traits, credential sto
 - There should be a function of no arguments `Store::new()` that instantiates a `Store` object with a default configuration.
 - If the store supports configurations other than default, there should be a function `Store::new_with_configuration(&HashMap<&str, &str>)` that instantiates a custom-configured `Store` object.
 
-This convention makes it very easy for any client to use any store.
+This convention makes it very easy for any client to use any store (and the `parse-attributes` entry in the keyring-core crate makes it easy to parse the provided attributes with error checking).
 
 ### Credentials
 
@@ -161,7 +165,7 @@ In the description of the client API, there is a section distinguishing [specifi
 
 Most credential store providers use a single concrete type to implement both specifiers and wrappers, but this is not a requirement. Because the context in which credential stores produce an entry determines whether it’s a specifier or wrapper, the store can use different concrete types for the two different kinds of credential.
 
-There is one subtle difference between the API on entries and that on credentials, and it’s related to the specifier vs. wrapper distinction: the `get_credential` call. The `Entry` version of this call returns an Entry, but the `Credential`  version returns an _optional_ entry. That’s because the implementation of a wrapper may be a singleton, so that the entry returned from a `get_credential` call on that instance must be an entry that wraps the exact same instance. In such a case, the wrapper can return `None` and the implementation on `Entry` will clone the `Arc` holding the existing wrapper and put that clone in the new entry.
+There is one subtle difference between the API on entries and that on credentials, and it’s related to the specifier vs. wrapper distinction: the `get_credential` call. The `Entry` version of this call returns an Entry, but the `Credential`  version returns an _optional_ entry. That’s because a credential store’s implementation of a wrapper may be a singleton, so that the entry returned from a `get_credential` call on that instance must be an entry that wraps the exact same instance. (The `mock` credential store is an example of this.) In such a case, the wrapper can return `None` and the implementation on `Entry` will clone the `Arc` holding the existing wrapper and put that clone in the new entry.
 
 #### Debugging
 
