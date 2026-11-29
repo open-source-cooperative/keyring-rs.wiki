@@ -1,6 +1,6 @@
-# Keyring Crate
+This is an in-depth document about usage of the [keyring crate](https://crates.io/crates/keyring), version 5.0 and above. It’s meant for developers who want to leverage the Keyring ecosystem from their application to create and manage passwords and other secret material. Such applications are called _keyring clients_.
 
-This is an in-depth document about the [keyring crate](https://crates.io/crates/keyring), version 5.0 and above. It’s meant for developers who want to leverage the Keyring ecosystem from their application to create and manage passwords and other secret material. Such applications are called _keyring clients_.
+## Standard Usage
 
 A keyring client application works as follows:
 
